@@ -1,0 +1,1 @@
+{"meta":{"title":"小鲸鱼四层记忆 V2.0.2","description":"按工作区自动初始化的四层记忆框架：新建工作区自动获得一套 memory-framework，每轮按用户消息注入角色卡与相关旧事，并提供 recall / remember / diary / status 工具。","detail":"docs/DETAIL.md"}}

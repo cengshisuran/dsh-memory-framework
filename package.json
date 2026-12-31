@@ -1,0 +1,45 @@
+{
+  "name": "dsh-memory-framework",
+  "version": "2.1.0",
+  "description": "DSH host plugin: four-layer memory framework v2.0.2 with per-workspace auto-initialization and per-turn memory injection.",
+  "license": "MIT",
+  "author": "cengshisuran",
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "template"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cengshisuran/dsh-memory-framework.git"
+  },
+  "homepage": "https://github.com/cengshisuran/dsh-memory-framework#readme",
+  "bugs": {
+    "url": "https://github.com/cengshisuran/dsh-memory-framework/issues"
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "memory",
+    "memory-framework",
+    "workspace",
+    "plugin"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

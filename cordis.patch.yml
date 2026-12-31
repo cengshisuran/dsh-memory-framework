@@ -1,0 +1,17 @@
+- insert:
+    - id: dsh-memory-framework
+      name: dsh-memory-framework
+      config:
+        enabled: true
+        python: 'python'
+        folderName: 'memory-framework'
+        stateDir: 'state'
+        autoInit: true
+        injectEachTurn: true
+        includeCard: true
+        onlyWorkspace: true
+        top: 5
+        maxChars: 400
+        registerTools: true
+        maxWritesPerDay: 8
+        maxDiariesPerDay: 3
