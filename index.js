@@ -2,7 +2,7 @@
  * dsh-memory-framework — DSH host bridge for the local four-layer memory framework v2.0.2.
  *
  * 工作区级：每个 DSH 工作区各自有一份 <workspace>/memory-framework（L0 roles/card.md、L1 state/mind_graph.json、L2 data/diaries.jsonl）。
- * - 新建工作区：订阅 workspaceController.follow(signal)，收到新工作区的 upsert 帧（新 id 或主目录变化）时
+ * - 新建工作区：等 workspaceController 就绪后订阅 follow(signal)，收到新工作区的 upsert 帧（新 id 或主目录变化）时
  *   立即从插件自带 template/ 初始化一份（复制模板 -> 空的 data/diaries.jsonl -> memory.py init）。
  * - 已有工作区：启用插件时不批量写入；首次在该工作区发起对话或调用工具时按需初始化（懒初始化兜底）。
  * - agent/pre-step 每轮第 1 步：按会话所在工作区取 L0 roles/card.md + 该工作区 memory.py render(当前用户消息) 注入。
@@ -67,6 +67,7 @@ function getService(ctx, serviceName) {
   try { return ctx[serviceName]; } catch { return undefined; }
 }
 function textFromContent(content) {
+  if (typeof content === 'string') return content.trim();
   return (Array.isArray(content) ? content : [])
     .filter((b) => b && b.type === 'text' && typeof b.text === 'string')
     .map((b) => b.text)
@@ -84,6 +85,19 @@ function latestUserText(session) {
     const e = events[i];
     if (e?.type === 'user/message' && e.data?.source?.kind === 'user') {
       const t = textFromContent(e.data.content);
+      if (t) return t;
+    }
+  }
+  return '';
+}
+
+// 当前步骤刚领取到的用户消息（pre-step 时还没写进 session 历史，首轮尤其只能从这里取）。
+function claimedUserText(messages) {
+  const list = Array.isArray(messages) ? messages : [];
+  for (let i = list.length - 1; i >= 0; i -= 1) {
+    const m = list[i];
+    if (m?.source?.kind === 'user') {
+      const t = textFromContent(m.content);
       if (t) return t;
     }
   }
@@ -294,9 +308,9 @@ export function apply(ctx, rawConfig = {}) {
   };
 
   // --- 新建工作区自动初始化：订阅 Host 的工作区变更流（baseline 只登记不写入；之后的新 upsert 才初始化） ---
-  const startWorkspaceWatch = () => {
+  const startWorkspaceWatch = (watchCtx = ctx) => {
     if (!cfg.enabled || !cfg.autoInit) return;
-    const ctrl = getService(ctx, 'workspaceController');
+    const ctrl = getService(watchCtx, 'workspaceController');
     if (!ctrl || typeof ctrl.follow !== 'function') {
       logInfo('[dsh-memory-framework] 工作区变更流不可用；新工作区将在首次对话或调用工具时初始化');
       return;
@@ -350,7 +364,7 @@ export function apply(ctx, rawConfig = {}) {
       return () => { stopped = true; ac.abort(); };
     };
     try {
-      if (typeof ctx.effect === 'function') ctx.effect(start);
+      if (typeof watchCtx.effect === 'function') watchCtx.effect(start);
       else start();
       logInfo('[dsh-memory-framework] 正在监听工作区变更，新工作区将自动初始化记忆框架');
     } catch (error) {
@@ -359,10 +373,30 @@ export function apply(ctx, rawConfig = {}) {
     }
   };
 
+  // workspaceController 可能比本插件晚就绪：不要只试一次，等它就绪后再开始监听。
+  const attachWorkspaceWatch = () => {
+    if (!cfg.enabled || !cfg.autoInit) return;
+    if (getService(ctx, 'workspaceController')) {
+      startWorkspaceWatch(ctx);
+      return;
+    }
+    if (typeof ctx.inject === 'function') {
+      try {
+        ctx.inject(['workspaceController'], (watchCtx) => {
+          startWorkspaceWatch(watchCtx);
+        });
+        return;
+      } catch (error) {
+        logWarn('[dsh-memory-v202] 注册工作区监听失败：' + (error?.message || error));
+      }
+    }
+    startWorkspaceWatch(ctx);
+  };
+
   // --- 每轮注入：按会话所在工作区的 L0 card + L1 render(当前用户消息) ---
   ctx.on(
     'agent/pre-step',
-    async ({ agent, step, signal }, next) => {
+    async ({ agent, messages, step, signal }, next) => {
       const decision = await next();
       try {
         if (!cfg.enabled || !cfg.injectEachTurn) return decision;
@@ -375,7 +409,7 @@ export function apply(ctx, rawConfig = {}) {
         if (cfg.onlyWorkspace && reg && !resolved.registered) return decision;
         const paths = ensureWorkspace(resolved.root);
         if (!paths) return decision;
-        const query = latestUserText(session);
+        const query = claimedUserText(messages) || latestUserText(session);
         if (!query) return decision;
         const parts = [];
         if (cfg.includeCard) {
@@ -497,5 +531,5 @@ export function apply(ctx, rawConfig = {}) {
     ctx.tools.register(tool);
   }
 
-  startWorkspaceWatch();
+  attachWorkspaceWatch();
 }
